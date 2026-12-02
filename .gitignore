@@ -1,0 +1,6 @@
+# 抓取缓存与累积数据不进仓库（Actions 里用 actions/cache 保留）
+data/dsh-weekly/data.json
+data/dsh-weekly/cache/
+
+node_modules/
+*.tmp
