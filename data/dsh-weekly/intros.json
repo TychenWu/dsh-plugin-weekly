@@ -1,0 +1,20 @@
+{
+  "billion-context": "上下文压缩与用量统计：长会话省 token，小窗口也够用",
+  "dsh-mobile-plugin": "手机/平板远程连上这台电脑上的 DSH",
+  "dshmarket": "设置页内浏览、搜索、安装、更新社区插件",
+  "dsh-remote": "SSH 远程工作区：多主机并行、文件、终端、Git",
+  "dsh-context": "上下文构成仪表盘 + /context 命令 + 内容浏览器",
+  "dsh-agent-compare": "一次跑 2–4 个版本的回答并左右对比",
+  "dsh-better-sidebar": "侧边栏工作台：文件、终端、Git、子代理",
+  "dsh-prime-memory": "分层记忆，给 agent 10 个记忆读写工具",
+  "dsh-browser-cdp": "走 CDP 的可见浏览器，能驱动 Chrome/Edge 等多个内核",
+  "dsh-thinking-levels": "逐轮思考级别，Auto 按工具调用历史自动调度",
+  "dsh-context-compression-improved": "上下文压缩的改进路线：代码骨架闸门 + 摘要",
+  "cc-safety-net": "执行前拦截危险的 Git/文件命令与密钥访问",
+  "dsh-windows-mcp": "用官方 MCP 客户端把 Windows 桌面工具接进来",
+  "dsh-ide-git": "IDE 式 Git 面板：提交、分支、差异查看",
+  "dsh-soul-md": "用一个 Markdown 文件给 agent 设定人格与风格",
+  "dsh-ops": "运维面板：服务状态、日志、常用命令",
+  "ds-harness-remote": "把远端 DSH 会话接到本地界面",
+  "dsh-plugin-wallpaper-engine": "桌面壁纸引擎插件，动态背景"
+}
