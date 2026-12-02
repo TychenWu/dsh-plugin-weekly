@@ -16,7 +16,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    # 抓取阶段自带 1500s 预算（脚本内 MAX_SECONDS），超时会用已有数据出榜并正常退出，
+    # 脚本自带 MAX_SECONDS 预算（默认 1500s），超时用手头数据出榜并正常退出；
     # 这里留 30 分钟硬上限，防止极端网络问题把任务拖死。
     timeout-minutes: 30
     env:
@@ -24,6 +24,16 @@ jobs:
       MAX_SECONDS: '1500'
     steps:
       - uses: actions/checkout@v4
+
+      # 把上一轮的 data.json / cache 带回来：仓库里只提交轻量的页面与周报，
+      # 抓取缓存走 Actions 缓存，首轮之后每次只补抓新的一周。
+      - name: 恢复抓取缓存
+        uses: actions/cache@v4
+        with:
+          path: data/dsh-weekly
+          key: dsh-weekly-${{ github.run_id }}
+          restore-keys: |
+            dsh-weekly-
 
       - uses: actions/setup-node@v4
         with:
