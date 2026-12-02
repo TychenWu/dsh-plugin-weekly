@@ -41,6 +41,12 @@ const TOP_N = 20;
 const CATALOG_TTL = 12 * 3600 * 1000;
 const STARS_TTL = 6 * 3600 * 1000;
 
+// Actions 上单任务有时限：给抓取阶段一个硬预算，超了就用手头数据出榜，别把整轮拖死
+const MAX_SECONDS = Number(process.env.MAX_SECONDS || 1500);
+const DEADLINE = Date.now() + MAX_SECONDS * 1000;
+const pastDeadline = () => Date.now() > DEADLINE;
+const GH_TOKEN = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '';
+
 const argv = process.argv.slice(2);
 const flagNum = (name, fallback) => {
   const hit = argv.find((a) => a.startsWith(`${name}=`));
@@ -83,11 +89,15 @@ async function mapLimit(items, limit, fn) {
 
 async function fetchBuf(url, { tries = 3, timeout = 30000 } = {}) {
   let lastErr;
+  const headers = { 'User-Agent': UA, Accept: 'application/json' };
+  // 带 token 时 GitHub Search 的额度从 10 次/分升到 30 次/分，Actions 里靠 secrets.GITHUB_TOKEN 注入
+  if (GH_TOKEN && url.startsWith('https://api.github.com/')) headers.Authorization = `Bearer ${GH_TOKEN}`;
   for (let i = 0; i < tries; i += 1) {
+    if (pastDeadline()) throw new Error(`deadline reached (${MAX_SECONDS}s), skip fetch`);
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeout);
     try {
-      const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: ctrl.signal });
+      const res = await fetch(url, { headers, signal: ctrl.signal });
       if (res.status === 429 || res.status === 403 || res.status >= 500) {
         await res.text().catch(() => {});
         lastErr = new Error(`HTTP ${res.status}`);
@@ -196,6 +206,10 @@ async function collectUsage(weekKeys, names) {
     const have = weeks[wk];
     if (have && Object.keys(have).length) {
       log(`usage ${wk}: 缓存 ${Object.keys(have).length} 个包`);
+      continue;
+    }
+    if (pastDeadline()) {
+      log(`usage ${wk}: 跳过（已用满 ${MAX_SECONDS}s 预算，用手头数据出榜）`);
       continue;
     }
     const from = dstr(mondayOf(wk));
@@ -415,6 +429,19 @@ async function main() {
   data.weeks = data.weeks || {};
   data.plugins = data.plugins || {};
   data.version = 2;
+
+  // 仓库里提交的 data.json 直接当缓存：Actions 每次都是全新 checkout，没有 cache/ 目录，
+  // 若不预热就会把 13 周 × 755 包全量重抓一遍（上一轮 20 分钟就是这么被超时杀掉的）。
+  if (!FORCE) {
+    const seeded = {};
+    for (const [wk, w] of Object.entries(data.weeks)) {
+      if (w && w.usage && Object.keys(w.usage).length) seeded[wk] = { ...w.usage };
+    }
+    if (Object.keys(seeded).length) {
+      writeCache('npmWeekly', { fetchedAt: Date.now(), weeks: seeded });
+      log(`缓存预热：复用 data.json 里 ${Object.keys(seeded).length} 周的下载量，只补抓缺失周`);
+    }
+  }
 
   const catalog = await loadCatalog();
   const knownRepos = new Set(catalog.map((p) => p.repo).filter(Boolean));
