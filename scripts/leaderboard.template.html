@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DSH 插件周榜</title>
+<style>
+:root{
+  --bg:#f6f7f9; --card:#fff; --ink:#16181d; --sub:#6b7280; --line:#e6e8eb;
+  --accent:#2f6bff; --up:#0f9d58; --down:#d93025; --chip:#eef2f7;
+}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#171a20;--ink:#e8eaed;--sub:#9aa0a6;--line:#262a31;--chip:#1f242c;--accent:#7aa2ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 -apple-system,"Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+.wrap{max-width:1080px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:22px;margin:0 0 6px}
+.sub{color:var(--sub);font-size:13px}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:18px 0}
+.toolbar label{color:var(--sub);font-size:13px}
+input[type=date],select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+button{font:inherit;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--accent);color:var(--accent)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.tabs{display:flex;gap:8px;margin:6px 0 14px}
+.tab{padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--sub)}
+.tab.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px 0 0;overflow:hidden}
+table{width:100%;border-collapse:collapse}
+th,td{padding:11px 14px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-weight:600;color:var(--sub);font-size:12px;letter-spacing:.02em;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.kind{display:inline-block;background:var(--chip);color:var(--sub);border-radius:6px;padding:1px 6px;font-size:12px}
+td.pk b{font-weight:600}
+.meta{margin-top:3px;font-size:11.5px;color:var(--sub);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.meta .rep{color:var(--sub);text-decoration:none;border-bottom:1px dotted var(--line)}
+.meta .rep:hover{color:var(--accent);border-bottom-color:var(--accent)}
+th.wide,td.desc{width:34%}
+td.desc{color:var(--sub);font-size:12.5px;line-height:1.5}
+td.desc .clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+.up{color:var(--up)}.down{color:var(--down)}
+.spark{display:flex;gap:2px;align-items:flex-end;height:22px}
+.spark i{display:block;width:6px;background:var(--accent);opacity:.35;border-radius:1px}
+.spark i.on{opacity:1}
+.empty{padding:40px;text-align:center;color:var(--sub)}
+.note{color:var(--sub);font-size:12px;margin:12px 2px}
+h2{font-size:15px;margin:26px 0 10px;color:var(--sub);font-weight:600}
+</style></head>
+<body><div class="wrap">
+<h1>DSH 插件周榜</h1>
+<div class="sub" id="subtitle"></div>
+
+<div class="toolbar">
+  <label>日期范围</label>
+  <input type="date" id="from"><span style="color:var(--sub)">–</span><input type="date" id="to">
+  <button id="btnPrev">◀ 上一周</button>
+  <select id="weekSel" style="min-width:200px"></select>
+  <button id="btnNext">下一周 ▶</button>
+  <button id="btnReset">本周</button>
+  <span style="color:var(--line)">|</span>
+  <button id="btnR4">4 周</button>
+  <button id="btnR12">12 周</button>
+  <button id="btnAll">全部</button>
+  <span style="color:var(--line)">|</span>
+  <label>显示</label>
+  <select id="limitSel"><option value="10">10</option><option value="20" selected>20</option><option value="30">30</option><option value="50">50</option></select>
+  <label>名</label>
+</div>
+
+<div class="tabs">
+  <div class="tab on" data-tab="usage">使用量榜</div>
+  <div class="tab" data-tab="stars">星标榜</div>
+  <div class="tab" data-tab="new">本周新增</div>
+</div>
+
+<div class="card" id="board"></div>
+<div class="note" id="note"></div>
+</div>
+<script id="payload" type="application/json">__PAYLOAD__</script>
+<script>
+const D = JSON.parse(document.getElementById('payload').textContent);
+const W = D.weekKeys || [];
+const d2s = d => d.toISOString().slice(0,10);
+const fmt = n => (typeof n === 'number' ? n.toLocaleString('en-US') : '—');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const chip = t => t ? '<span class="kind">' + esc(t) + '</span>' : '—';
+const subline = m => {
+  const bits = [];
+  if (m && m.category) bits.push(chip(m.category));
+  if (m && m.repo) bits.push('<a class="rep" href="https://github.com/' + esc(m.repo) + '" target="_blank" rel="noreferrer">' + esc(m.repo) + '</a>');
+  return bits.length ? '<div class="meta">' + bits.join('') + '</div>' : '';
+};
+const descCell = m => {
+  const t = (m && (m.intro || m.desc)) || '';
+  return '<td class="desc"><div class="clamp" title="' + esc(t) + '">' + (t ? esc(t) : '—') + '</div></td>';
+};
+const state = { tab: 'usage', from: '', to: '', active: null, limit: 20 };
+
+function monday(k) {
+  const [y, w] = k.split('-W').map(Number);
+  const jan4 = new Date(Date.UTC(y, 0, 4));
+  const day = jan4.getUTCDay() || 7;
+  return new Date(jan4.getTime() - (day - 1) * 864e5 + (w - 1) * 7 * 864e5);
+}
+const sunday = k => new Date(monday(k).getTime() + 6 * 864e5);
+function todayStr() {
+  const n = new Date();
+  return d2s(new Date(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate())));
+}
+const isPartial = k => d2s(sunday(k)) >= todayStr();
+
+function weeksInRange(from, to) {
+  if (!from || !to) return [];
+  return W.filter(k => d2s(sunday(k)) >= from && d2s(monday(k)) <= to);
+}
+function boardFor(keys) {
+  const usage = {}, dl30 = {};
+  for (const k of keys) {
+    const w = D.weeks[k] || {};
+    for (const [p, n] of Object.entries(w.usage || {})) if (D.plugins[p]) usage[p] = (usage[p] || 0) + n;
+    for (const [p, n] of Object.entries(w.dl30 || {})) dl30[p] = n;
+  }
+  return { usage, dl30 };
+}
+function starSnapAt(idx) {
+  for (let i = idx; i >= 0; i -= 1) {
+    const w = D.weeks[W[i]];
+    if (w && w.stars && Object.keys(w.stars).length) return { key: W[i], stars: w.stars, prevKey: prevStarKey(i), fallback: false };
+  }
+  // 历史周没有快照：退回最新的快照（GitHub 只提供当前值，无法回填历史）
+  for (let i = W.length - 1; i > idx; i -= 1) {
+    const w = D.weeks[W[i]];
+    if (w && w.stars && Object.keys(w.stars).length) return { key: W[i], stars: w.stars, prevKey: null, fallback: true };
+  }
+  return null;
+}
+function prevStarKey(i) {
+  for (let j = i - 1; j >= 0; j -= 1) {
+    const w = D.weeks[W[j]];
+    if (w && w.stars && Object.keys(w.stars).length) return W[j];
+  }
+  return null;
+}
+function spark(pkg, endIdx) {
+  const from = Math.max(0, endIdx - 11);
+  const vals = [];
+  for (let i = from; i <= endIdx; i += 1) vals.push((D.weeks[W[i]] && D.weeks[W[i]].usage && D.weeks[W[i]].usage[pkg]) || 0);
+  const max = Math.max(1, ...vals);
+  const peak = vals.indexOf(Math.max(...vals));
+  return '<div class="spark">' + vals.map((v, i) =>
+    '<i class="' + (from + i === endIdx ? 'on' : '') + '" style="height:' + Math.max(2, Math.round(v / max * 22)) + 'px"></i>').join('') + '</div>';
+}
+
+function render() {
+  const board = document.getElementById('board');
+  const sub = document.getElementById('subtitle');
+  const note = document.getElementById('note');
+  const keys = state.from && state.to ? weeksInRange(state.from, state.to) : (state.active ? [state.active] : []);
+  document.getElementById('btnPrev').disabled = !state.active || W.indexOf(state.active) <= 0;
+  document.getElementById('btnNext').disabled = !state.active || W.indexOf(state.active) >= W.length - 1;
+  if (!keys.length) { board.innerHTML = '<div class="empty">这个日期范围内没有数据</div>'; sub.textContent = ''; return; }
+
+  const first = keys[0], last = keys[keys.length - 1];
+  const lastIdx = W.indexOf(last);
+  const range = keys.length > 1;
+  const b = boardFor(keys);
+  const prevKeys = range
+    ? W.slice(Math.max(0, W.indexOf(first) - keys.length), W.indexOf(first))
+    : (lastIdx > 0 ? [W[lastIdx - 1]] : []);
+  const pb = boardFor(prevKeys);
+
+  const meta = D.meta || {};
+  const stamp = (() => {
+    const t = new Date(String(meta.generatedAt || '')).getTime();
+    if (!t) return '';
+    const d = new Date(t + 8 * 3600 * 1000);
+    return d.toISOString().replace('T', ' ').slice(0, 16);
+  })();
+  if (range) {
+    sub.innerHTML = '<b>' + first + ' ~ ' + last + '</b>（' + keys.length + ' 周区间汇总）· 收录 ' + meta.catalogCount + ' 条 / ' + meta.repoCount + ' 个仓库 · 数据截至 ' + stamp + '（北京时间）';
+  } else {
+    sub.innerHTML = '<b>' + last + '</b>（' + d2s(monday(last)) + ' ~ ' + d2s(sunday(last)) + '）' +
+      (isPartial(last) ? ' <span class="kind">进行中</span>' : '') +
+      ' · 收录 ' + meta.catalogCount + ' 条 / ' + meta.repoCount + ' 个仓库 · 数据截至 ' + stamp + '（北京时间）';
+  }
+
+  if (state.tab === 'usage') {
+    const rows = Object.entries(b.usage).sort((a, c) => c[1] - a[1]).slice(0, state.limit);
+    board.innerHTML = '<table><thead><tr>'
+      + '<th class="n">#</th><th>插件</th><th class="wide">简介</th>'
+      + '<th class="n">' + (range ? '区间下载' : '本周下载') + '</th>'
+      + (range ? '<th class="n">周均</th>' : '')
+      + '<th class="n">较上期</th><th>近 12 周走势</th>'
+      + '</tr></thead><tbody>'
+      + rows.map(([p, n], i) => {
+          const m = D.plugins[p] || {};
+          const before = pb.usage[p];
+          const d = typeof before === 'number' ? n - before : null;
+          const dt = d === null ? '—' : '<span class="' + (d >= 0 ? 'up' : 'down') + '">' + (d > 0 ? '+' : '') + fmt(d) + '</span>';
+          return '<tr><td class="n">' + (i + 1) + '</td>'
+            + '<td class="pk"><b>' + esc(p) + '</b>' + subline(m) + '</td>'
+            + descCell(m)
+            + '<td class="n">' + fmt(n) + '</td>'
+            + (range ? '<td class="n">' + fmt(Math.round(n / keys.length)) + '</td>' : '')
+            + '<td class="n">' + dt + '</td>'
+            + '<td>' + spark(p, lastIdx) + '</td></tr>';
+        }).join('')
+      + '</tbody></table>';
+    note.textContent = '使用量 = 该周插件安装包的下载次数（周一至周日，取自 npm 统计），包含自动化构建与重复安装，只能当作热度近似；只统计已发布到 npm 的收录插件。走势条为截至所选周的前 12 周。简介以 intros.json 里的中文说明优先，缺省用收录清单原文。';
+  } else if (state.tab === 'stars') {
+    const snap = starSnapAt(lastIdx);
+    if (!snap) { board.innerHTML = '<div class="empty">还没有星标快照（从第一次运行开始记录，之后每周累积）</div>'; note.textContent = ''; return; }
+    const prevStars = snap.prevKey ? ((D.weeks[snap.prevKey] || {}).stars || {}) : {};
+    const rows = Object.entries(snap.stars).sort((a, c) => c[1] - a[1]).slice(0, state.limit);
+    board.innerHTML = '<table><thead><tr><th class="n">#</th><th>仓库</th><th class="wide">简介</th><th class="n">★</th><th class="n">较上期</th><th>代表插件</th></tr></thead><tbody>'
+      + rows.map(([r, n], i) => {
+          const before = prevStars[r];
+          const d = typeof before === 'number' ? n - before : null;
+          const dt = d === null ? '—' : '<span class="' + (d >= 0 ? 'up' : 'down') + '">' + (d > 0 ? '+' : '') + fmt(d) + '</span>';
+          const plugs = Object.entries(D.plugins).filter(([, m]) => m.repo === r);
+          const rep = plugs.sort((a, c) => (b.usage[c[0]] || 0) - (b.usage[a[0]] || 0))[0];
+          return '<tr><td class="n">' + (i + 1) + '</td>'
+            + '<td class="pk"><a href="https://github.com/' + esc(r) + '" target="_blank" rel="noreferrer"><b>' + esc(r) + '</b></a>'
+            + (rep ? subline(rep[1]) : '') + '</td>'
+            + descCell(rep ? rep[1] : {})
+            + '<td class="n">' + fmt(n) + '</td><td class="n">' + dt + '</td>'
+            + '<td>' + (rep ? '<code>' + esc(rep[0]) + '</code>' : '—') + '</td></tr>';
+        }).join('')
+      + '</tbody></table>';
+    note.textContent = (snap.fallback ? '所选这一周没有星标快照，显示最新的 ' + snap.key + ' 快照。' : '') + '星标快照取自 ' + snap.key + '（GitHub 只提供当前值，无法回填历史周）。星标是仓库级计数，同一个代码仓库里包含的多个插件只算一次；按偏好，星标超过 100 的候选才算可用候选。简介取该仓库里下载量最高的插件。';
+  } else {
+    const pick = k => ((D.weeks[k] || {}).newPlugins || []);
+    let list = pick(state.active || last);
+    let listWeek = state.active || last;
+    if (!list.length) {
+      for (let i = W.length - 1; i >= 0; i -= 1) {
+        if (pick(W[i]).length) { list = pick(W[i]); listWeek = W[i]; break; }
+      }
+    }
+    if (!list.length) { board.innerHTML = '<div class="empty">还没有近 7 天发布的新插件记录</div>'; return; }
+    board.innerHTML = '<table><thead><tr><th class="n">#</th><th>插件</th><th>仓库</th><th>分类</th><th>发布</th><th>说明</th></tr></thead><tbody>'
+      + list.slice(0, state.limit).map((p, i) => '<tr><td class="n">' + (i + 1) + '</td><td><b>' + esc(p.name) + '</b></td>'
+        + '<td>' + (p.repo ? '<a href="https://github.com/' + esc(p.repo) + '" target="_blank" rel="noreferrer">' + esc(p.repo) + '</a>' : '—') + '</td>'
+        + '<td>' + chip(p.category) + '</td>'
+        + '<td style="white-space:nowrap">' + new Date(p.published * 1000).toISOString().slice(0, 10) + '</td>'
+        + '<td style="color:var(--sub)">' + esc(p.desc) + '</td></tr>').join('')
+      + '</tbody></table>';
+    note.textContent = '取名单里最近 7 天有发布记录的插件（按发布时间倒序，共 ' + list.length + ' 个，可用上方「显示」切换条数）。' + (listWeek !== (state.active || last) ? '当前展示 ' + listWeek + ' 的记录。' : '');
+  }
+}
+
+function setActive(k) {
+  if (!k) return;
+  state.active = k;
+  state.from = d2s(monday(k));
+  state.to = d2s(sunday(k));
+  document.getElementById('from').value = state.from;
+  document.getElementById('to').value = state.to;
+  document.getElementById('weekSel').value = k;
+  render();
+}
+
+function init() {
+  const sel = document.getElementById('weekSel');
+  sel.innerHTML = W.slice().reverse().map(k =>
+    '<option value="' + k + '">' + k + '（' + d2s(monday(k)).slice(5) + ' ~ ' + d2s(sunday(k)).slice(5) + (isPartial(k) ? '，进行中' : '') + '）</option>').join('');
+  document.getElementById('from').addEventListener('change', e => { state.from = e.target.value; render(); });
+  document.getElementById('to').addEventListener('change', e => { state.to = e.target.value; render(); });
+  sel.addEventListener('change', e => setActive(e.target.value));
+  document.getElementById('btnPrev').onclick = () => { const i = W.indexOf(state.active); if (i > 0) setActive(W[i - 1]); };
+  document.getElementById('btnNext').onclick = () => { const i = W.indexOf(state.active); if (i < W.length - 1) setActive(W[i + 1]); };
+  document.getElementById('btnReset').onclick = () => setActive(D.current);
+  const applyRange = (n) => {
+    const last = W.indexOf(state.active) >= 0 ? W.indexOf(state.active) : W.length - 1;
+    const first = n ? Math.max(0, last - n + 1) : 0;
+    state.from = d2s(monday(W[first]));
+    state.to = d2s(sunday(W[last]));
+    document.getElementById('from').value = state.from;
+    document.getElementById('to').value = state.to;
+    render();
+  };
+  document.getElementById('btnR4').onclick = () => applyRange(4);
+  document.getElementById('btnR12').onclick = () => applyRange(12);
+  document.getElementById('btnAll').onclick = () => applyRange(0);
+  document.getElementById('limitSel').addEventListener('change', e => {
+    state.limit = Number(e.target.value) || 20;
+    render();
+  });
+  document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.remove('on'));
+    t.classList.add('on');
+    state.tab = t.dataset.tab;
+    render();
+  });
+  let start = D.current;
+  if (!start || !W.includes(start)) {
+    const t = todayStr();
+    const done = W.filter(k => d2s(sunday(k)) < t);
+    start = done.length ? done[done.length - 1] : W[W.length - 1];
+  }
+  setActive(start);
+}
+init();
+</script>
+</body></html>
