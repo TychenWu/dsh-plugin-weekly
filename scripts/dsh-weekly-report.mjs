@@ -22,6 +22,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -32,6 +33,9 @@ const REPORT_DIR = path.join(WEEKLY_DIR, 'reports');
 const DATA_FILE = path.join(WEEKLY_DIR, 'data.json');
 const HTML_FILE = path.join(WEEKLY_DIR, 'leaderboard.html');
 const INTROS_FILE = path.join(WEEKLY_DIR, 'intros.json');
+// Actions 上每次都是干净 checkout：用一个预置的 gz+base64 历史文件给下载量做“冷启动”，
+// 否则首轮要把 13 周 × 近 6000 个包全量重抓，20 分钟也跑不完。
+const HISTORY_SEED = path.join(WEEKLY_DIR, 'history.json.gz.b64');
 const TEMPLATE_FILE = path.join(__dirname, 'leaderboard.template.html');
 
 const CATALOG_URL = 'https://awesome-dsh-plugin.com/index.json';
@@ -431,15 +435,27 @@ async function main() {
   data.version = 2;
 
   // 仓库里提交的 data.json 直接当缓存：Actions 每次都是全新 checkout，没有 cache/ 目录，
-  // 若不预热就会把 13 周 × 755 包全量重抓一遍（上一轮 20 分钟就是这么被超时杀掉的）。
+  // 若不预热就会把 13 周 × 近 6000 个包全量重抓一遍（上一轮 20 分钟就是这么被超时杀掉的）。
   if (!FORCE) {
     const seeded = {};
     for (const [wk, w] of Object.entries(data.weeks)) {
       if (w && w.usage && Object.keys(w.usage).length) seeded[wk] = { ...w.usage };
     }
+    if (!Object.keys(seeded).length && fs.existsSync(HISTORY_SEED)) {
+      try {
+        const raw = zlib.gunzipSync(Buffer.from(fs.readFileSync(HISTORY_SEED, 'utf8').replace(/\s+/g, ''), 'base64'));
+        const hist = JSON.parse(raw.toString('utf8'));
+        for (const [wk, usage] of Object.entries(hist.weeks || {})) {
+          if (usage && Object.keys(usage).length) seeded[wk] = { ...usage };
+        }
+        log(`缓存预热：从 ${path.basename(HISTORY_SEED)} 解出 ${Object.keys(seeded).length} 周历史`);
+      } catch (e) {
+        log(`缓存预热失败（忽略）：${e.message}`);
+      }
+    }
     if (Object.keys(seeded).length) {
       writeCache('npmWeekly', { fetchedAt: Date.now(), weeks: seeded });
-      log(`缓存预热：复用 data.json 里 ${Object.keys(seeded).length} 周的下载量，只补抓缺失周`);
+      log(`缓存预热：复用 ${Object.keys(seeded).length} 周的下载量，只补抓缺失周`);
     }
   }
 
